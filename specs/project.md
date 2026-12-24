@@ -12,6 +12,7 @@ tests:
   - tests/test_no_mcp_import.py
   - tests/test_docs.py
   - tests/test_docs_examples.py
+  - tests/test_logging.py
 ---
 
 # Project
@@ -40,6 +41,19 @@ Structure and tooling for the ASR engine project itself: Python version, depende
 - **Type checking:** `pyright` (`standard` mode), a dev dependency run via `uv run pyright`. Config lives in `[tool.pyright]` in `pyproject.toml`, targeting `src`, `tests`, and `tests-e2e`, pinned to the `.venv`.
 - **Entry points** (`[project.scripts]`): `asr-engine-mcp` → `asr_engine.mcp_server_cli:main` — the **only** console script. The client-side apps live in `examples/` (outside the wheel) and so cannot be `[project.scripts]` entries; they run as `python -m examples.mcp_client.asr_resource_client` and `python -m examples.asr_to_terminal.asr_to_terminal` (same pattern as the Gradio demo).
 - **Logging:** library modules only acquire a logger (`log = logging.getLogger(__name__)`) and never configure handlers, levels, or call `basicConfig` — the library configures nothing. `asr_engine/__init__.py` attaches a `NullHandler` to the `asr_engine` logger so a bare `import asr_engine` that configures nothing drops records silently instead of hitting the last-resort handler. All configuration is the **application layer's** job: entry points and scripts call `setup_logging()` from `asr_engine._logging` (which owns `basicConfig`) at startup. The `asr-engine-mcp` server takes a `--log-level` CLI flag (default `INFO`) as the sole level control — there is no config-file logging block. The `examples/` CLIs are application entry points too and follow the same boundary — module loggers throughout, no `print` for diagnostics — but each configures logging with its **own** `logging.basicConfig(...)` in `main()` rather than importing `asr_engine._logging.setup_logging`, so an example depends only on the public library, never on a private `_`-module.
+- **Log levels.** `INFO` is the level a program is meant to leave on: it says what the engine is doing and stays quiet while people speak.
+
+  | Level | What goes there | Examples |
+  |---|---|---|
+  | `ERROR` | Audio or a transcript was lost on our side, or someone has to act | a connection the server refused (HTTP 4xx, a rejected session), a model that does not load, dropped audio, a callback that raised |
+  | `WARNING` | Degraded and carrying on, or a surprise in the config | a lost or failed connection being retried, a provider error event, a model behind real time, a deprecated module name |
+  | `INFO` | A change of state of the engine, a session or a model | engine started/stopped, module connected/disconnected, a listen or dictation started/ended, the audio formats, a model loading |
+  | `DEBUG` | Anything that happens per utterance or segment, and provider protocol detail | interims, finals, closed segments, an utterance cut at `max_utterance_s` |
+
+  - **Transcripts are logged at `DEBUG` only**, on the `asr_engine` loggers. They are what the user said, so a program running at `INFO` does not store them unasked, and one line per interim would hide everything else.
+  - **A failed connection is `WARNING` or `ERROR` by its cause** (`connection_failure_level` in `modules/base.py`, shared by the streaming modules): retrying may recover from a network failure, a 5xx, a 408 or a 429; it does not recover from a refusal, which waits for a key or a config to be fixed. The module retries either way.
+  - **Messages from a backend start with its registry key** (`deepgram-v1: …`), so one module's lines can be found by the name used in the config.
+  - **`httpx` is held at `WARNING` by `setup_logging`** unless the level is `DEBUG`: it logs every request at `INFO`, and a batch module over HTTP makes at least one per utterance. Only the entry points do this; the library leaves other loggers alone.
 - **Dependency strategy for transports.** A transport is an interface onto the engine, not the engine itself, and it brings its own server stack: the MCP SDK pulls in `pydantic`, `starlette`, `httpx`, `sse-starlette`, `jsonschema`, `pyjwt`, and `uvicorn`. A program that only does `import asr_engine` (the engine, `AsrTools`) needs none of that, and `pydantic`/`starlette` in particular often have to match versions the host application already pins. So transports follow the same rule as providers:
   - **One optional extra per transport.** `mcp = ["mcp<2", "uvicorn"]` today (`mcp` 2.x renamed `FastMCP`, which `server.py` uses). Installing the server is `pip install 'asr-engine[mcp]'` / `uv sync --extra mcp`; a deployment combines it with a provider, e.g. `asr-engine[mcp,deepgram]`.
   - **The plain SDK, not `mcp[cli]`.** The SDK's `cli` extra only adds `typer`/`python-dotenv` for its own `mcp dev`/`mcp install` tooling, which this project does not use. `uvicorn` is listed explicitly even though the SDK depends on it, because `server.py` imports it directly.

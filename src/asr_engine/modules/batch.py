@@ -261,7 +261,7 @@ class BatchASRModule(ASRModule):
         self._buffer += chunk
         size = len(self._buffer)
         if size >= self._max_utterance_s * self._bytes_per_s:
-            log.info(
+            log.debug(
                 "%s: utterance reached %.0fs; cutting it",
                 self.LABEL,
                 self._max_utterance_s,

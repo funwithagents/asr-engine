@@ -209,7 +209,7 @@ Inside each connection attempt, `conn.start_listening()` and `_audio_loop()` run
 ### Reconnection
 
 On WebSocket disconnection or error:
-1. Log the error
+1. Log the error: `ERROR` when the server refused the connection, `WARNING` otherwise ([reconnection contract](../asr-module-interface.md#reconnection-contract))
 2. Wait with exponential backoff (1s, 2s, 4s, 8s max)
 3. Drain `audio_queue` during backoff to prevent unbounded growth
 4. Re-establish the connection

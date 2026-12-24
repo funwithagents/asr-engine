@@ -145,6 +145,7 @@ class ASREngine:
         )
         self.on_speech_segment: SegmentCallback = on_speech_segment or _noop_segment
         self._running = False
+        self._stopping = False  # a disconnection is then expected, not logged
         self._connected = False
         # The running source, under whatever wraps it (the format converter, the
         # VAD gate): stopping the outermost one stops the source.
@@ -303,6 +304,7 @@ class ASREngine:
     async def _emit_segment(self, segment: SpeechSegment) -> None:
         # Read the callback dynamically so listen() can swap it at runtime.
         if segment.is_final:
+            log.debug("ASR segment (%s): %s", segment.end_reason, segment.transcript)
             # One span per final segment, current while the callback runs
             # (specs/segment-timing.md).
             vad = self._config.vad
@@ -405,6 +407,7 @@ class ASREngine:
         """Build and start every stage. Called with the engine lock held."""
         self._segmenter = self._build_segmenter(segmentation_mode)  # raises on bad mode
         self._segment_mode = segmentation_mode
+        self._stopping = False
 
         source: AudioSource
         if self._audio_source is not None:
@@ -491,6 +494,8 @@ class ASREngine:
         if self._listening:
             raise ValueError("A listen is in progress. Wait for it or stop it first.")
         await self._start_with_segmentation_mode("utterance")
+        # Here and not in the pipeline: a listen logs its own start and end.
+        log.info("ASR engine started (module '%s')", self._module_type)
 
     async def stop(self) -> None:
         """Stop the ASR module, audio capture, and the segmenter.
@@ -506,10 +511,14 @@ class ASREngine:
                 RuntimeError("ASR was stopped before the listen segment closed.")
             )
         async with self._lock:
+            was_running = self._running
             await self._stop_pipeline()
+            if was_running and not self._listening:
+                log.info("ASR engine stopped")
 
     async def _stop_pipeline(self) -> None:
         """Stop every stage. Called with the engine lock held."""
+        self._stopping = True
         await self._asr_module.stop()
         await self._segmenter.stop()
         if self._audio_capture is not None:
@@ -521,6 +530,8 @@ class ASREngine:
             except asyncio.CancelledError:
                 pass
         self._running = False
+        if self._dictating:
+            log.info("Dictation ended")
         # A stopped engine is never dictating; reset the mode so the getter reads
         # "utterance" at rest (the next _start_with_segmentation_mode sets it again).
         self._dictating = False
@@ -555,6 +566,7 @@ class ASREngine:
             await self._set_segmentation_mode(mode)  # raises on bad mode
             self._dictating = True
             self._dictation_end_on_final = end_on_final_segment
+            log.info("Dictation started (mode '%s')", mode)
 
     async def stop_dictation(self) -> None:
         """End the active dictation and revert to ``utterance``; keep running.
@@ -567,6 +579,7 @@ class ASREngine:
             self._dictating = False
             self._dictation_end_on_final = False
             await self._set_segmentation_mode("utterance")
+            log.info("Dictation ended")
 
     async def _auto_end_dictation(self) -> None:
         """End an end-on-final dictation after its first final segment."""
@@ -577,6 +590,7 @@ class ASREngine:
             self._dictating = False
             self._dictation_end_on_final = False
             await self._set_segmentation_mode("utterance")
+            log.info("Dictation ended")
         self._dictation_ending = False
 
     def set_dictation_default_segmentation_mode(self, mode: str) -> None:
@@ -651,6 +665,12 @@ class ASREngine:
 
     def set_connected(self, state: bool) -> None:
         """Called by the ASR module to report connection state changes."""
+        if state != self._connected and not self._stopping:
+            log.info(
+                "ASR module '%s' %s",
+                self._module_type,
+                "connected" if state else "disconnected",
+            )
         self._connected = state
 
     def _stamp(self, utterance: SpeechUtterance) -> SpeechUtterance:
@@ -700,9 +720,9 @@ class ASREngine:
     async def _handle_utterance(self, utterance: SpeechUtterance) -> None:
         utterance = self._stamp(utterance)
         if utterance.is_final:
-            log.info("ASR final: %s", utterance.transcript)
+            log.debug("ASR final: %s", utterance.transcript)
         else:
-            log.info("ASR interim: %s", utterance.transcript)
+            log.debug("ASR interim: %s", utterance.transcript)
         await self.on_speech_utterance(utterance)
         await self._segmenter.on_utterance(utterance)
 
@@ -750,12 +770,16 @@ class ASREngine:
         self.on_speech_segment = _on_segment
         self._listen_future = future
         self._listen_context = otel_context.get_current()
+        log.info("Listen started (mode '%s')", mode)
+        outcome = "without a segment"
         try:
             await self._sound_feedback.play_start()
             # _start_with_segmentation_mode sets the mode as it starts — no
             # separate mode step; params stay as configured.
             await self._start_with_segmentation_mode(mode)
-            return await future
+            segment = await future
+            outcome = segment.end_reason
+            return segment
         finally:
             # Cleared first: this stop() is the listen's own, not an interruption.
             self._listen_future = None
@@ -766,3 +790,4 @@ class ASREngine:
                 self.on_speech_segment = prev_on_segment
                 self._listen_context = None
                 self._listening = False
+                log.info("Listen ended (%s)", outcome)

@@ -61,7 +61,7 @@ ASR module 'mlx-audio' needs a VAD to know when an utterance ends: add an engine
 - Check `engine.status()`. `connected: false` means the backend is unreachable or rejected the key; the log names the cause at each retry. A local model reports `connected: true` only once its weights are downloaded and loaded, which takes a while the first time.
 - Check that the right input device is selected and, on macOS, that the terminal or application has microphone permission.
 - With a VAD gate, `engine.vad_state` tells whether speech is reaching the module. If it never opens, lower `threshold`; if it opens on noise, raise it.
-- Raise the log level (`--log-level DEBUG` on the MCP server) to see the module's messages.
+- Raise the log level (`--log-level DEBUG` on the MCP server) to see each utterance and the module's messages. The transcripts then appear in the log ([configuration.md](configuration.md#logging)).
 
 ## The last words of a file are missing
 
