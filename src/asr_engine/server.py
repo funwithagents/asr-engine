@@ -15,6 +15,8 @@ from asr_engine.modules.base import SpeechUtterance
 from asr_engine.segmenter import SpeechSegment
 from asr_engine.tools import AsrTools
 
+log = logging.getLogger(__name__)
+
 _UTTERANCE_URI = "asr://utterance"
 _SEGMENT_URI = "asr://segment"
 
@@ -237,10 +239,11 @@ async def run_server(config: MCPServerConfig, log_level: str = "INFO") -> None:
         log_config=log_config,
     )
     server = uvicorn.Server(uv_config)
-    print(
-        f"ASR Engine MCP Server starting — "
-        f"host={config.server.host} port={config.server.port} "
-        f"module={engine_config.module.type}"
+    log.info(
+        "MCP server starting on %s:%d (module '%s')",
+        config.server.host,
+        config.server.port,
+        engine_config.module.type,
     )
     try:
         await server.serve()

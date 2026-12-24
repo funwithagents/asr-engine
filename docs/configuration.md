@@ -132,3 +132,19 @@ Keys are resolved when the engine constructs the module, not when `ASREngineConf
 ## Logging
 
 Logging is the application's concern. Importing and constructing the engine configures no handler and no level; its records go to the `asr_engine` logger and its children. The `asr-engine-mcp` command sets the level from its `--log-level` flag, not from the configuration file.
+
+| Level | What it shows |
+|---|---|
+| `ERROR` | Lost audio or transcripts, and failures someone has to fix, such as a rejected API key |
+| `WARNING` | Problems the engine is recovering from, such as a dropped connection being retried |
+| `INFO` | What the engine is doing: started, connected, a listen or dictation, a model loading. Quiet while people speak |
+| `DEBUG` | Every utterance and segment **with its text**, and provider protocol detail |
+
+`INFO` is a good default. What people say is logged at `DEBUG` only. To see the transcripts without the debug output of other libraries, raise the engine's logger alone:
+
+```python
+logging.basicConfig(level=logging.INFO)
+logging.getLogger("asr_engine").setLevel(logging.DEBUG)
+```
+
+With an HTTP module (`openai-transcriptions-compatible`), the `httpx` library logs each request at `INFO`. The `asr-engine-mcp` command silences it; in your own program, use `logging.getLogger("httpx").setLevel(logging.WARNING)`.

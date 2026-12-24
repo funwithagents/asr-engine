@@ -31,8 +31,10 @@ from asr_engine.modules.base import (
     ASRModule,
     AudioQueue,
     ConnectedCallback,
+    SessionRejected,
     SpeechUtterance,
     UtteranceCallback,
+    connection_failure_level,
     get_json,
     key_env_field,
     listed_model_ids,
@@ -484,7 +486,7 @@ class MistralRealtimeModule(ASRModule):
                 await asyncio.wait_for(conn.recv(), _HANDSHAKE_TIMEOUT_S)
             )
             if created.get("type") != "session.created":
-                raise ConnectionError(
+                raise SessionRejected(
                     f"expected session.created, got {created.get('type')!r}: {created}"
                 )
             await conn.send(json.dumps(session_update))
@@ -580,7 +582,7 @@ class MistralRealtimeModule(ASRModule):
             elif kind == "error":
                 error = event.get("error") or {}
                 log.warning(
-                    "%s server error %s: %s",
+                    "%s: server error %s: %s",
                     _LABEL,
                     error.get("code") if isinstance(error, dict) else None,
                     error.get("message") if isinstance(error, dict) else error,
@@ -692,8 +694,9 @@ class MistralRealtimeModule(ASRModule):
     def _log_failure(self, exc: BaseException, attempt: int, delay: float) -> None:
         status = getattr(getattr(exc, "response", None), "status_code", None)
         hint = _HANDSHAKE_HINTS.get(status) if isinstance(status, int) else None
-        log.error(
-            "%s connection error (attempt %d, retrying in %.0fs): %s%s",
+        log.log(
+            connection_failure_level(exc),
+            "%s: connection error (attempt %d, retrying in %.0fs): %s%s",
             _LABEL,
             attempt,
             delay,

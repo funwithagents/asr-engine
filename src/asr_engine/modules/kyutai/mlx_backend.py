@@ -112,7 +112,7 @@ class MlxKyutaiBackend:
         )
         self._has_vad = self._want_vad and lm_config.extra_heads_num_heads > 0
         self._gen = self._new_generator()
-        log.info("Kyutai MLX model %s loaded (VAD: %s)", self._hf_repo, self._has_vad)
+        log.info("kyutai: MLX model %s loaded (VAD: %s)", self._hf_repo, self._has_vad)
 
     def _new_generator(self) -> Any:
         return models.LmGen(

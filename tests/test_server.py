@@ -503,7 +503,9 @@ async def test_run_server_auto_start_false_does_not_start_engine() -> None:
 
 
 @pytest.mark.asyncio
-async def test_run_server_prints_banner(capsys) -> None:
+async def test_run_server_logs_where_it_listens(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     import asr_engine.modules as mod
 
     fake_module = MagicMock()
@@ -518,16 +520,16 @@ async def test_run_server_prints_banner(capsys) -> None:
     original = dict(mod.REGISTRY)
     mod.REGISTRY["fake_banner"] = fake_class  # type: ignore[assignment]  # MagicMock test double
     try:
-        with patch("asr_engine.server.uvicorn.Server.serve", new_callable=AsyncMock):
+        with (
+            caplog.at_level("INFO", logger="asr_engine.server"),
+            patch("asr_engine.server.uvicorn.Server.serve", new_callable=AsyncMock),
+        ):
             await run_server(config)
     finally:
         mod.REGISTRY.clear()
         mod.REGISTRY.update(original)
 
-    out = capsys.readouterr().out
-    assert "0.0.0.0" in out
-    assert "9090" in out
-    assert "fake_banner" in out
+    assert "starting on 0.0.0.0:9090 (module 'fake_banner')" in caplog.text
 
 
 @pytest.mark.asyncio

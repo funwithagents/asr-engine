@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from unittest.mock import AsyncMock
 
 import pytest
@@ -12,7 +13,9 @@ from asr_engine.modules import REGISTRY, load_module
 from asr_engine.modules.base import (
     ASRModule,
     AudioQueue,
+    SessionRejected,
     SpeechUtterance,
+    connection_failure_level,
     parse_sample_rate_overrides,
     resolve_module_audio_format,
 )
@@ -361,3 +364,33 @@ def test_sample_rate_overrides(config, expected) -> None:
 def test_invalid_sample_rate_overrides_are_rejected(config, message) -> None:
     with pytest.raises(ValueError, match=f"picky module: .*{message}"):
         parse_sample_rate_overrides(config, _PickyModule, "picky")
+
+
+# ---------------------------------------------------------------------------
+# connection_failure_level
+# ---------------------------------------------------------------------------
+
+
+class _HttpFailure(Exception):
+    """A refused handshake as websockets raises it: the status on a response."""
+
+    def __init__(self, status_code: int) -> None:
+        super().__init__(f"HTTP {status_code}")
+        self.response = type("Response", (), {"status_code": status_code})()
+
+
+@pytest.mark.parametrize(
+    ("failure", "level"),
+    [
+        (SessionRejected("unsupported rate"), logging.ERROR),
+        (_HttpFailure(401), logging.ERROR),
+        (_HttpFailure(404), logging.ERROR),
+        (_HttpFailure(408), logging.WARNING),
+        (_HttpFailure(429), logging.WARNING),
+        (_HttpFailure(503), logging.WARNING),
+        (ConnectionError("server ended the session"), logging.WARNING),
+        (TimeoutError(), logging.WARNING),
+    ],
+)
+def test_only_a_refused_connection_is_an_error(failure: Exception, level: int) -> None:
+    assert connection_failure_level(failure) == level

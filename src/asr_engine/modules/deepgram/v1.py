@@ -10,6 +10,7 @@ from asr_engine.modules.base import (
     ConnectedCallback,
     SpeechUtterance,
     UtteranceCallback,
+    connection_failure_level,
 )
 from asr_engine.modules.deepgram._config import KEY_FIELD, DeepgramModule
 from asr_engine.modules.fields import Field
@@ -137,7 +138,9 @@ class DeepgramV1Module(DeepgramModule):
                             )
 
                         async def on_error(error: object) -> None:
-                            log.error("Deepgram v1 error: %s", error)
+                            # The SDK reports a broken connection here, then ends
+                            # the session; start() reconnects.
+                            log.warning("deepgram-v1: connection error: %s", error)
 
                         conn.on(EventType.MESSAGE, on_message)
                         conn.on(EventType.ERROR, on_error)
@@ -170,11 +173,15 @@ class DeepgramV1Module(DeepgramModule):
             except Exception as e:
                 if self._stop_event.is_set():
                     break
-                log.error(
-                    "Deepgram v1 connection error (attempt %d): %s", attempt + 1, e
-                )
                 delay = min(2**attempt, 8)
                 attempt += 1
+                log.log(
+                    connection_failure_level(e),
+                    "deepgram-v1: connection error (attempt %d, retrying in %ds): %s",
+                    attempt,
+                    delay,
+                    e or type(e).__name__,
+                )
                 await self._drain_queue_for(audio_queue, delay)
 
     _KEEPALIVE_TIMEOUT: float = 5.0

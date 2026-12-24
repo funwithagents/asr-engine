@@ -41,6 +41,29 @@ UtteranceCallback = Callable[[SpeechUtterance], Awaitable[None]]
 ConnectedCallback = Callable[[bool], None]
 
 
+class SessionRejected(ConnectionError):
+    """The server answered, and refused the session it was asked for."""
+
+
+def connection_failure_level(exc: BaseException) -> int:
+    """The level a failed connection is logged at (specs/project.md "Log levels").
+
+    ``ERROR`` when the server refused it (an HTTP 4xx handshake, a rejected
+    session): retrying alone does not help, someone has to fix the key or the
+    config. ``WARNING`` for anything else, which the reconnection may recover
+    from, including the two 4xx that ask for a retry (408, 429).
+    """
+    if isinstance(exc, SessionRejected):
+        return logging.ERROR
+    # On the exception itself (Deepgram's ApiError) or its response (websockets).
+    status = getattr(exc, "status_code", None)
+    if status is None:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+    if isinstance(status, int) and 400 <= status < 500 and status not in (408, 429):
+        return logging.ERROR
+    return logging.WARNING
+
+
 # --- The setup side of a module (specs/setup.md "On a module") ----------------
 
 ModuleKind = Literal["hosted", "local", "fixture"]

@@ -397,7 +397,7 @@ class KyutaiModule(ASRModule):
                 except Exception as e:
                     if self._stop_event.is_set():
                         break
-                    log.error("Kyutai backend error (attempt %d): %s", attempt + 1, e)
+                    log.error("kyutai: backend error (attempt %d): %s", attempt + 1, e)
                     # The analogue of a dropped socket: discard the backend so the
                     # retry reloads it from scratch.
                     await self._discard_backend()
@@ -415,7 +415,7 @@ class KyutaiModule(ASRModule):
         try:
             await asyncio.wait_for(self._idle.wait(), timeout=self._STOP_TIMEOUT_S)
         except asyncio.TimeoutError:
-            log.error("Kyutai module did not stop within %.0f s", self._STOP_TIMEOUT_S)
+            log.warning("kyutai: did not stop within %.0fs", self._STOP_TIMEOUT_S)
 
     async def close(self) -> None:
         """Stop and release the model. The module can be start()ed again (reloads)."""
@@ -438,7 +438,7 @@ class KyutaiModule(ASRModule):
         backend = self._backend
         if self._load_future is None:
             assert self._executor is not None
-            log.info("Loading Kyutai model %s …", self._hf_repo)
+            log.info("kyutai: loading model %s", self._hf_repo)
             self._load_future = loop.run_in_executor(self._executor, backend.load)
         load_future = self._load_future
         if not load_future.done():
@@ -457,7 +457,7 @@ class KyutaiModule(ASRModule):
         load_future.result()  # raises if the load failed
         if self._vad and not backend.has_vad:
             log.warning(
-                "kyutai module: 'vad' is enabled but %s has no VAD heads; "
+                "kyutai: 'vad' is enabled but %s has no VAD heads; "
                 "finalizing on the silence timer only",
                 self._hf_repo,
             )
@@ -471,7 +471,7 @@ class KyutaiModule(ASRModule):
         try:
             await asyncio.get_running_loop().run_in_executor(executor, backend.close)
         except Exception:
-            log.exception("Kyutai backend close() failed")
+            log.exception("kyutai: backend close() failed")
         executor.shutdown(wait=False)
 
     # -------------------------------------------------------------------- session
@@ -523,7 +523,7 @@ class KyutaiModule(ASRModule):
                     asyncio.shield(worker), timeout=self._STOP_TIMEOUT_S
                 )
             except asyncio.TimeoutError:
-                log.error("Kyutai worker thread did not stop in time")
+                log.warning("kyutai: worker thread did not stop in time")
             except Exception:
                 pass  # already reported through the results queue
 
@@ -575,7 +575,7 @@ class KyutaiModule(ASRModule):
             try:
                 backend.reset()
             except Exception:
-                log.exception("Kyutai backend reset() failed")
+                log.exception("kyutai: backend reset() failed")
 
     async def _feed_loop(self, audio_queue: AudioQueue, frames: queue.Queue) -> None:
         """Re-block s16 chunks into float32 model frames; apply backpressure."""
@@ -597,7 +597,7 @@ class KyutaiModule(ASRModule):
                 if lag_s > self._lag_drop_s:
                     dropped = self._drop_oldest(frames)
                     log.error(
-                        "Kyutai model is %.1f s behind real time; dropped %.1f s "
+                        "kyutai: model is %.1f s behind real time; dropped %.1f s "
                         "of audio",
                         lag_s,
                         dropped * STEP_S,
@@ -606,7 +606,7 @@ class KyutaiModule(ASRModule):
                     now = loop.time()
                     if now - last_warn >= self._LAG_WARN_INTERVAL_S:
                         last_warn = now
-                        log.warning("Kyutai model is %.1f s behind real time", lag_s)
+                        log.warning("kyutai: model is %.1f s behind real time", lag_s)
                 frames.put(pcm.astype(np.float32) / 32768.0)
 
     async def finalize(self) -> None:
@@ -679,7 +679,7 @@ class KyutaiModule(ASRModule):
             try:
                 await on_utterance(SpeechUtterance(transcript, is_final, confidence))
             except Exception:
-                log.exception("Kyutai on_utterance callback failed")
+                log.exception("kyutai: utterance callback failed")
 
         while True:
             item = await self._get_or_stop(results)
@@ -690,7 +690,7 @@ class KyutaiModule(ASRModule):
             if item is _RECYCLED:
                 if text.strip():
                     log.warning(
-                        "Kyutai step budget exhausted mid-utterance; "
+                        "kyutai: step budget exhausted mid-utterance; "
                         "force-finalizing and recycling the session"
                     )
                 await emit(True, None)
@@ -747,7 +747,7 @@ class KyutaiModule(ASRModule):
             if steps_remaining > self._recycle_margin_steps:
                 reset_requested = False
             elif not reset_requested:
-                log.info("Kyutai step budget low; recycling the session")
+                log.info("kyutai: step budget low; recycling the session")
                 reset_requested = True
                 frames.put(_RESET)
 

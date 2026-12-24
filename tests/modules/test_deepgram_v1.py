@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -437,3 +438,38 @@ async def _connect_params(config: dict) -> dict:
         await m.stop()
         await task
     return connect.call_args.kwargs
+
+
+# ---------------------------------------------------------------------------
+# Failed connections
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "level"), [(401, logging.ERROR), (503, logging.WARNING)]
+)
+async def test_a_refused_key_is_an_error_and_an_outage_a_warning(
+    caplog: pytest.LogCaptureFixture, status: int, level: int
+) -> None:
+    from deepgram.core.api_error import ApiError
+
+    m = DeepgramV1Module({}, secrets={"DEEPGRAM_API_KEY": "k"})
+    with (
+        patch("deepgram.AsyncDeepgramClient") as client,
+        caplog.at_level(logging.WARNING, logger="asr_engine"),
+    ):
+        client.return_value.listen.v1.connect.side_effect = ApiError(
+            status_code=status, body="no"
+        )
+        task = asyncio.create_task(m.start(asyncio.Queue(), AsyncMock()))
+        while not caplog.records:
+            await asyncio.sleep(0.01)
+        await m.stop()
+        task.cancel()
+
+    (record,) = caplog.records
+    assert record.levelno == level
+    assert record.getMessage().startswith(
+        "deepgram-v1: connection error (attempt 1, retrying in 1s)"
+    )

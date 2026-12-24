@@ -83,6 +83,8 @@ Log verbosity comes from the command line, not from the configuration file:
 uv run asr-engine-mcp --config config.json --log-level DEBUG
 ```
 
+The default, `INFO`, leaves the transcripts out; `DEBUG` logs what is said ([configuration.md](configuration.md#logging)).
+
 At startup the server applies the engine block's hosting policy: `auto_start` starts the engine, and `auto_start_dictation` then enters a persistent dictation.
 
 ## MCP resources

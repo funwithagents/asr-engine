@@ -272,3 +272,5 @@ Each module is solely responsible for reconnecting to its backend on connection 
 | 4+ | 8s (max) |
 
 While reconnecting, the module must continue draining `audio_queue` to prevent it from growing unbounded. `END_OF_SPEECH` markers drained this way are dropped.
+
+Each failed attempt is logged with its number and the delay before the next, at the level `connection_failure_level(exc)` gives (`modules/base.py`): `ERROR` when the server refused the connection (an HTTP 4xx other than 408 and 429, or `SessionRejected`), `WARNING` otherwise. See [project.md](project.md) "Log levels".

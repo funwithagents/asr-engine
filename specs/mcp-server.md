@@ -65,7 +65,7 @@ The MCP server ships behind the **`mcp` extra** — `pip install 'asr-engine[mcp
 | `--config PATH` | `config.json` | Path to the JSON config file. |
 | `--log-level LEVEL` | `INFO` | Logging level — one of the standard names (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`). Rejected by argparse if unrecognised. |
 
-`--log-level` is the **sole** logging control (there is no config-file logging block — see [configuration.md](configuration.md)). The entry point calls `setup_logging(level)` (application layer — this is where `basicConfig` lives) before starting, and passes the level into `run_server`, which also applies it to uvicorn's own loggers. Library code, including `ASREngine`, configures nothing (see [project.md](project.md)).
+`--log-level` is the **sole** logging control (there is no config-file logging block — see [configuration.md](configuration.md)). The entry point calls `setup_logging(level)` (application layer — this is where `basicConfig` lives) before starting, and passes the level into `run_server`, which also applies it to uvicorn's own loggers. Library code, including `ASREngine`, configures nothing (see [project.md](project.md)). What each level shows is in [project.md](project.md) "Log levels". The server announces its host, port and module with one `INFO` line.
 
 ## Resources
 

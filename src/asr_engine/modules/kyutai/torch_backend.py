@@ -102,7 +102,7 @@ class TorchKyutaiBackend:
         self.step(np.zeros(self.FRAME_SAMPLES, dtype=np.float32))
         self.reset()
         log.info(
-            "Kyutai PyTorch model %s loaded on %s (VAD: %s)",
+            "kyutai: PyTorch model %s loaded on %s (VAD: %s)",
             self._hf_repo,
             self._device,
             self._has_vad,

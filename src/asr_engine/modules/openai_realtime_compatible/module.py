@@ -30,8 +30,10 @@ from asr_engine.modules.base import (
     ASRModule,
     AudioQueue,
     ConnectedCallback,
+    SessionRejected,
     SpeechUtterance,
     UtteranceCallback,
+    connection_failure_level,
     key_env_field,
     openai_needs_a_key,
     parse_sample_rate_overrides,
@@ -78,10 +80,6 @@ class RealtimeConnection(Protocol):
 Connector = Callable[
     [str, dict[str, str]], AbstractAsyncContextManager[RealtimeConnection]
 ]
-
-
-class SessionRejected(ConnectionError):
-    """The server answered the session setup with an ``error`` event."""
 
 
 def _websockets_connect(
@@ -643,7 +641,7 @@ class OpenAIRealtimeCompatibleModule(ASRModule):
                     self._awaiting_commits = max(0, self._awaiting_commits - 1)
                     self._refresh_settled()
                 else:
-                    log.warning("%s server error %s: %s", _LABEL, code, message)
+                    log.warning("%s: server error %s: %s", _LABEL, code, message)
 
     # --------------------------------------------------------- utterance assembly
 
@@ -776,8 +774,9 @@ class OpenAIRealtimeCompatibleModule(ASRModule):
     def _log_failure(self, exc: BaseException, attempt: int, delay: float) -> None:
         status = getattr(getattr(exc, "response", None), "status_code", None)
         hint = _HANDSHAKE_HINTS.get(status) if isinstance(status, int) else None
-        log.error(
-            "%s connection error (attempt %d, retrying in %.0fs): %s%s",
+        log.log(
+            connection_failure_level(exc),
+            "%s: connection error (attempt %d, retrying in %.0fs): %s%s",
             _LABEL,
             attempt,
             delay,

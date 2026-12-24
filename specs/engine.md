@@ -190,6 +190,8 @@ The engine's segmentation mode always **begins as `utterance`** — there is no 
 
 The engine **never configures logging** — it does not set levels, add handlers, or call `basicConfig`. It only acquires a module logger like every other library module (`log = logging.getLogger(__name__)`); the application layer owns level and handler configuration (see [project.md](project.md)).
 
+What it logs follows the levels in [project.md](project.md) ("Log levels"). At `INFO`: the audio formats at each start, `start()` and `stop()`, the module's connection changes, and the start (with its mode) and end of each dictation and each `listen`, whose end names the segment's end reason, or says there was no segment. A `listen` starts and stops the pipeline itself, so it logs its own two lines in place of the engine's; a disconnection caused by stopping is not logged. At `DEBUG`: every utterance and every closed segment, with its text. No transcript is logged above `DEBUG`.
+
 At construction the engine:
 
 - Instantiates the ASR module from `config.module`, with `secrets` when it reads a key (raising `ConfigError`, a `ValueError`, on an unknown `type`, an invalid field or a missing key; `ImportError` on a missing extra).
